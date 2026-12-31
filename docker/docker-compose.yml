@@ -1,0 +1,18 @@
+services:
+  steelgate:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    ports:
+      - "4310:4310"
+    environment:
+      PORT: "4310"
+      HOST: "0.0.0.0"
+      STEELGATE_MASTER_KEY: "${STEELGATE_MASTER_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}"
+      STEELGATE_DB_PATH: "/data/steelgate.db"
+    volumes:
+      - steelgate_data:/data
+    restart: unless-stopped
+
+volumes:
+  steelgate_data:
