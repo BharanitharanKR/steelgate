@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Security Model — SteelGate</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <nav class="nav">
+      <div class="logo">STEELGATE</div>
+      <div class="links">
+        <a href="./index.html">Home</a>
+        <a href="./architecture.html">Architecture</a>
+        <a href="./quickstart.html">Quickstart</a>
+        <a href="./security.html">Security</a>
+      </div>
+    </nav>
+    <div class="hero-content">
+      <span class="pill">Zero-Trust Threat Model</span>
+      <h1>Defense in Depth for Agent Tooling</h1>
+      <p>How SteelGate isolates secrets, stops SSRF, prevents SQL mutations, and protects audit logs.</p>
+    </div>
+  </header>
+  <main>
+    <section class="grid">
+      <article class="card">
+        <h3>AES-256-GCM Secret Vault</h3>
+        <p>Upstream API keys and DB passwords are encrypted at rest with random 12-byte IVs and authenticated tags.</p>
+      </article>
+      <article class="card">
+        <h3>Stdio Env Isolation</h3>
+        <p>Local MCP child processes start with stripped environments containing only <code>PATH</code> and bound secrets.</p>
+      </article>
+      <article class="card">
+        <h3>SSRF &amp; SQL Guards</h3>
+        <p>Remote URLs block loopback/RFC1918/metadata hosts by default; SQL guards reject mutating keywords and multi-statements.</p>
+      </article>
+      <article class="card">
+        <h3>Constant-Time Tokens &amp; Redaction</h3>
+        <p>Endpoint and admin tokens use <code>timingSafeEqual</code>; audit logs recursively scrub credentials before persistence.</p>
+      </article>
+    </section>
+  </main>
+  <footer>
+    <span>SteelGate — Apache-2.0 Open Source</span>
+  </footer>
+</body>
+</html>
