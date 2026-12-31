@@ -43,7 +43,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
   });
   res.end(JSON.stringify(body));
 }
@@ -66,6 +66,7 @@ export interface SteelGateServerOptions {
   store: SteelGateStore;
   approvalTimeoutMs?: number;
   webhookUrl?: string;
+  allowPrivateNetwork?: boolean;
 }
 
 export class SteelGateServer {
@@ -80,7 +81,9 @@ export class SteelGateServer {
 
   constructor(options: SteelGateServerOptions) {
     this.store = options.store;
-    this.upstreams = new UpstreamManager(options.store);
+    this.upstreams = new UpstreamManager(options.store, {
+      allowPrivateNetwork: options.allowPrivateNetwork,
+    });
     this.webhook = new WebhookNotifier({ webhookUrl: options.webhookUrl });
     this.approvalTimeoutMs = options.approvalTimeoutMs ?? 120_000;
   }
@@ -134,12 +137,16 @@ export class SteelGateServer {
 
     if (rpc.method === 'tools/list') {
       const boundUpstreams = this.getEndpointUpstreams(endpoint);
+      const disabled = new Set(this.store.listDisabledTools());
       const lists = await Promise.all(boundUpstreams.map((u) => this.upstreams.listTools(u)));
-      const tools = lists.flat().map((t) => ({
-        name: t.qualifiedName,
-        description: t.description,
-        inputSchema: t.inputSchema,
-      }));
+      const tools = lists
+        .flat()
+        .filter((t) => !disabled.has(t.qualifiedName))
+        .map((t) => ({
+          name: t.qualifiedName,
+          description: t.description,
+          inputSchema: t.inputSchema,
+        }));
       sendJson(res, 200, { jsonrpc: '2.0', id: rpc.id ?? null, result: { tools } });
       return;
     }
@@ -149,6 +156,11 @@ export class SteelGateServer {
       const toolCallId = randomUUID();
       const qualifiedName = String(rpc.params?.name ?? '');
       const args = (rpc.params?.arguments ?? {}) as Record<string, unknown>;
+
+      if (this.store.listDisabledTools().includes(qualifiedName)) {
+        sendRpcError(res, rpc.id, -32003, `Tool "${qualifiedName}" is disabled in SteelGate catalog`);
+        return;
+      }
 
       let parsed: { upstreamSlug: string; toolName: string };
       try {
@@ -391,6 +403,157 @@ export class SteelGateServer {
       if (req.method === 'GET' && path === '/api/logs') {
         const limit = Number(url.searchParams.get('limit') ?? 50);
         sendJson(res, 200, { logs: this.store.listToolCallLogs(limit) });
+        return;
+      }
+
+      if (req.method === 'GET' && path === '/api/logs/export') {
+        const format = url.searchParams.get('format') ?? 'jsonl';
+        const limit = Number(url.searchParams.get('limit') ?? 500);
+        const logs = this.store.listToolCallLogs(limit);
+        if (format === 'csv') {
+          const header = 'id,createdAt,endpointId,qualifiedToolName,policyVerdict,status,latencyMs,resultSummary';
+          const escapeCsv = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+          const rows = logs.map((l) =>
+            [
+              l.id,
+              l.createdAt,
+              l.endpointId,
+              l.qualifiedToolName,
+              l.policyVerdict,
+              l.status,
+              l.latencyMs,
+              l.resultSummary ?? '',
+            ]
+              .map(escapeCsv)
+              .join(',')
+          );
+          res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8' });
+          res.end([header, ...rows].join('\n'));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8' });
+        res.end(logs.map((l) => JSON.stringify(l)).join('\n'));
+        return;
+      }
+
+      if (req.method === 'GET' && path === '/api/metrics') {
+        sendJson(res, 200, {
+          metrics: this.store.getMetricsSummary(),
+          pendingApprovals: this.store.listApprovalRequests('pending').length,
+          runtime: this.store.getRuntimeState(),
+        });
+        return;
+      }
+
+      if (req.method === 'GET' && path === '/metrics') {
+        const m = this.store.getMetricsSummary();
+        const pending = this.store.listApprovalRequests('pending').length;
+        const ks = this.store.getRuntimeState().killSwitchActive ? 1 : 0;
+        const body = [
+          '# HELP steelgate_tool_calls_total Total tool calls processed by SteelGate',
+          '# TYPE steelgate_tool_calls_total counter',
+          `steelgate_tool_calls_total{status="success"} ${m.successCount}`,
+          `steelgate_tool_calls_total{status="blocked"} ${m.blockedCount}`,
+          `steelgate_tool_calls_total{status="error"} ${m.errorCount}`,
+          `steelgate_tool_calls_total{status="rejected"} ${m.rejectedCount}`,
+          '# HELP steelgate_latency_p95_ms 95th percentile tool execution latency in ms',
+          '# TYPE steelgate_latency_p95_ms gauge',
+          `steelgate_latency_p95_ms ${m.p95LatencyMs}`,
+          '# HELP steelgate_pending_approvals Current pending HITL approvals',
+          '# TYPE steelgate_pending_approvals gauge',
+          `steelgate_pending_approvals ${pending}`,
+          '# HELP steelgate_kill_switch_active Whether the global kill switch is active (1 or 0)',
+          '# TYPE steelgate_kill_switch_active gauge',
+          `steelgate_kill_switch_active ${ks}`,
+          '',
+        ].join('\n');
+        res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8' });
+        res.end(body);
+        return;
+      }
+
+      if (req.method === 'GET' && path === '/api/tools') {
+        const disabled = new Set(this.store.listDisabledTools());
+        const enabledUpstreams = this.store.listUpstreams().filter((u) => u.enabled);
+        const results = await Promise.all(
+          enabledUpstreams.map(async (u) => {
+            try {
+              const tools = await this.upstreams.listTools(u);
+              return tools.map((t) => ({ ...t, enabled: !disabled.has(t.qualifiedName) }));
+            } catch {
+              return [];
+            }
+          })
+        );
+        sendJson(res, 200, { tools: results.flat() });
+        return;
+      }
+
+      if (req.method === 'POST' && path === '/api/tools/toggle') {
+        const body = await readJsonBody<{ qualifiedToolName: string; enabled: boolean }>(req);
+        this.store.setToolEnabled(body.qualifiedToolName, body.enabled);
+        sendJson(res, 200, { qualifiedToolName: body.qualifiedToolName, enabled: body.enabled });
+        return;
+      }
+
+      if (req.method === 'POST' && path === '/api/tools/invoke') {
+        const body = await readJsonBody<{ qualifiedToolName: string; arguments?: Record<string, unknown> }>(req);
+        const parsed = parsePrefixedToolName(body.qualifiedToolName);
+        const upstream = this.store.getUpstreamBySlug(parsed.upstreamSlug);
+        if (!upstream || !upstream.enabled) {
+          sendJson(res, 404, { error: `Upstream "${parsed.upstreamSlug}" not found or disabled` });
+          return;
+        }
+        const startedAt = Date.now();
+        const result = await this.upstreams.callTool(upstream, parsed.toolName, body.arguments ?? {});
+        const log = this.store.appendToolCallLog({
+          endpointId: 'playground',
+          upstreamSlug: upstream.slug,
+          toolName: parsed.toolName,
+          qualifiedToolName: body.qualifiedToolName,
+          arguments: body.arguments ?? {},
+          resultSummary: 'Invoked via Control Plane Playground',
+          status: 'success',
+          policyVerdict: 'allow',
+          latencyMs: Date.now() - startedAt,
+        });
+        this.events.emit('tool_call', log);
+        sendJson(res, 200, { result });
+        return;
+      }
+
+      if (req.method === 'POST' && /^\/api\/upstreams\/[^/]+\/probe$/.test(path)) {
+        const slug = path.split('/')[3];
+        const upstream = this.store.getUpstreamBySlug(slug);
+        if (!upstream) {
+          sendJson(res, 404, { error: `Upstream "${slug}" not found` });
+          return;
+        }
+        try {
+          const tools = await this.upstreams.listTools(upstream);
+          sendJson(res, 200, { slug, status: 'healthy', toolCount: tools.length });
+        } catch (err) {
+          this.store.updateUpstreamHealth(slug, 'offline');
+          sendJson(res, 502, { slug, status: 'offline', error: (err as Error).message });
+        }
+        return;
+      }
+
+      if (req.method === 'DELETE' && /^\/api\/policies\/[^/]+$/.test(path)) {
+        const id = path.split('/')[3];
+        sendJson(res, 200, { deleted: this.store.deletePolicy(id) });
+        return;
+      }
+
+      if (req.method === 'DELETE' && /^\/api\/endpoints\/[^/]+$/.test(path)) {
+        const id = path.split('/')[3];
+        sendJson(res, 200, { deleted: this.store.deleteEndpoint(id) });
+        return;
+      }
+
+      if (req.method === 'DELETE' && /^\/api\/secrets\/[^/]+$/.test(path)) {
+        const keyName = decodeURIComponent(path.split('/')[3]);
+        sendJson(res, 200, { deleted: this.store.deleteSecret(keyName) });
         return;
       }
 

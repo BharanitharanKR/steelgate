@@ -135,6 +135,33 @@ describe('SteelGateServer end-to-end', () => {
       const logsRes = await fetch(`${url}/api/logs`);
       const logsJson = (await logsRes.json()) as { logs: Array<{ status: string }> };
       assert.equal(logsJson.logs.length, 4);
+
+      // 7. Tools catalog, toggle, metrics, Prometheus, and log export work
+      const toolsRes = await fetch(`${url}/api/tools`);
+      const toolsJson = (await toolsRes.json()) as { tools: Array<{ qualifiedName: string }> };
+      assert.equal(toolsJson.tools.length, 3);
+
+      await fetch(`${url}/api/tools/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ qualifiedToolName: 'ws__echo_env', enabled: false }),
+      });
+      const filteredList = await callRpc('tools/list');
+      const filteredNames = (filteredList.result?.tools as Array<{ name: string }>).map((t) => t.name);
+      assert.equal(filteredNames.includes('ws__echo_env'), false);
+
+      const promRes = await fetch(`${url}/metrics`);
+      const promText = await promRes.text();
+      assert.match(promText, /steelgate_tool_calls_total\{status="success"\} 2/);
+
+      const csvRes = await fetch(`${url}/api/logs/export?format=csv`);
+      const csvText = await csvRes.text();
+      assert.match(csvText, /qualifiedToolName/);
+
+      const probeRes = await fetch(`${url}/api/upstreams/ws/probe`, { method: 'POST' });
+      const probeJson = (await probeRes.json()) as { status: string; toolCount: number };
+      assert.equal(probeJson.status, 'healthy');
+      assert.equal(probeJson.toolCount, 3);
     } finally {
       delete process.env.PARENT_ONLY;
       await gateway.close();
