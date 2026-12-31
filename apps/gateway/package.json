@@ -14,9 +14,9 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "dev": "node --watch src/index.ts",
-    "start": "node src/index.ts",
+    "dev": "node --conditions=development --watch src/index.ts",
+    "start": "node --conditions=development src/index.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test src/__tests__/gateway.test.ts"
+    "test": "node --conditions=development --test src/__tests__/gateway.test.ts"
   }
 }
