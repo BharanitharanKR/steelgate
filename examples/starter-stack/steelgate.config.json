@@ -1,0 +1,61 @@
+{
+  "upstreams": [
+    {
+      "name": "GitHub MCP",
+      "slug": "github",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "secretKeys": ["GITHUB_PERSONAL_ACCESS_TOKEN"],
+      "enabled": true
+    },
+    {
+      "name": "Postgres MCP",
+      "slug": "postgres",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-postgres"],
+      "secretKeys": ["POSTGRES_URL"],
+      "enabled": true
+    }
+  ],
+  "endpoints": [
+    {
+      "name": "Cursor Local Dev",
+      "slug": "cursor-dev",
+      "upstreamSlugs": ["github", "postgres"],
+      "defaultEffect": "deny"
+    }
+  ],
+  "policies": [
+    {
+      "name": "Postgres Read-Only Queries",
+      "endpointSlug": "cursor-dev",
+      "upstreamSlug": "postgres",
+      "toolPattern": "postgres__query",
+      "effect": "allow",
+      "conditions": {
+        "sqlReadOnly": true,
+        "maxCallsPerMinute": 60
+      },
+      "priority": 50,
+      "enabled": true
+    },
+    {
+      "name": "Approve GitHub Issue Creation",
+      "endpointSlug": "cursor-dev",
+      "upstreamSlug": "github",
+      "toolPattern": "github__create_*",
+      "effect": "require_approval",
+      "priority": 40,
+      "enabled": true
+    },
+    {
+      "name": "Block Destructive Actions",
+      "toolPattern": "*__delete_*",
+      "effect": "deny",
+      "priority": 100,
+      "enabled": true
+    }
+  ]
+}

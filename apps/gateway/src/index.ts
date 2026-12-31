@@ -1,5 +1,6 @@
 import { generateMasterKey } from '@steelgate/crypto';
 import { SteelGateStore } from '@steelgate/db';
+import { loadDeclarativeConfigFile } from './config-loader.ts';
 import { SteelGateServer } from './server.ts';
 
 const port = Number(process.env.PORT ?? 4310);
@@ -14,7 +15,20 @@ if (!process.env.STEELGATE_MASTER_KEY) {
 }
 
 const store = new SteelGateStore(dbPath, masterKey);
-const server = new SteelGateServer({ store });
+if (process.env.STEELGATE_CONFIG_PATH) {
+  const seeded = loadDeclarativeConfigFile(store, process.env.STEELGATE_CONFIG_PATH);
+  console.log(
+    `[steelgate] Seeded config: ${seeded.upstreams} upstreams, ${seeded.endpoints} endpoints, ${seeded.policies} policies`
+  );
+  for (const [slug, tok] of Object.entries(seeded.generatedTokens)) {
+    console.log(`[steelgate] New token for endpoint "${slug}": ${tok}`);
+  }
+}
+
+const server = new SteelGateServer({
+  store,
+  webhookUrl: process.env.STEELGATE_WEBHOOK_URL,
+});
 
 const { url } = await server.listen(port, host);
 console.log(`[steelgate] Gateway listening on ${url}`);
