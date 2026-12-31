@@ -26,6 +26,7 @@ function parseJson<T>(raw: unknown, fallback: T): T {
 export class SteelGateStore {
   private readonly db: DatabaseSync;
   private readonly vault: SecretVault;
+  private closed = false;
 
   constructor(dbPath: string, masterKey: string) {
     if (dbPath !== ':memory:') {
@@ -36,8 +37,15 @@ export class SteelGateStore {
     applyMigrations(this.db);
   }
 
+  isOpen(): boolean {
+    return !this.closed;
+  }
+
   close(): void {
-    this.db.close();
+    if (!this.closed) {
+      this.closed = true;
+      this.db.close();
+    }
   }
 
   getRuntimeState(): GatewayRuntimeState {
@@ -201,7 +209,7 @@ export class SteelGateStore {
            auth_tag = excluded.auth_tag,
            updated_at = excluded.updated_at`
       )
-      .run(keyName, encrypted.ciphertext, encrypted.iv, encrypted.auth_tag, new Date().toISOString());
+      .run(keyName, encrypted.ciphertext, encrypted.iv, encrypted.authTag, new Date().toISOString());
   }
 
   getSecret(keyName: string): string | undefined {
