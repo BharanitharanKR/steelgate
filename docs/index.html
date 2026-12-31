@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SteelGate — Open-Source MCP & AI Tool Gateway</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <nav class="nav">
+      <div class="logo">STEELGATE</div>
+      <div class="links">
+        <a href="#features">Features</a>
+        <a href="#quickstart">Quickstart</a>
+        <a href="https://github.com/BharanitharanKR/steelgate" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
+    </nav>
+    <div class="hero-content">
+      <span class="pill">Apache-2.0 Open Source</span>
+      <h1>The Control Plane for AI Agent Tools &amp; MCP Servers</h1>
+      <p>
+        Aggregate stdio, HTTP, and OpenAPI tools behind one virtual endpoint. Keep secrets in an
+        AES-256-GCM vault, block dangerous SQL or API mutations, and pause risky tool calls for human approval.
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="#quickstart">Get Started</a>
+        <a class="btn secondary" href="https://github.com/BharanitharanKR/steelgate" target="_blank" rel="noreferrer">View on GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="features" class="grid">
+      <article class="card">
+        <h3>Unified MCP Aggregation</h3>
+        <p>Expose multiple upstream MCP servers and OpenAPI specs through scoped virtual endpoints with automatic namespace isolation.</p>
+      </article>
+      <article class="card">
+        <h3>Zero-Trust Secret Vault</h3>
+        <p>Agents authenticate with short-prefix <code>sg_live_</code> tokens while upstream keys stay AES-256-GCM encrypted at rest.</p>
+      </article>
+      <article class="card">
+        <h3>Deterministic Policy Engine</h3>
+        <p>Enforce <code>allow</code>, <code>deny</code>, and <code>require_approval</code> rules with SQL read-only guards, domain allowlists, and rate limits.</p>
+      </article>
+      <article class="card">
+        <h3>Live Inspector &amp; Kill Switch</h3>
+        <p>Watch tool calls stream in real time over SSE, approve or reject pending calls, and halt all agents with one click.</p>
+      </article>
+    </section>
+
+    <section id="quickstart" class="quickstart">
+      <h2>Quickstart</h2>
+      <pre><code>git clone https://github.com/BharanitharanKR/steelgate.git
+cd steelgate
+node scripts/link-workspaces.mjs
+node --conditions=development apps/cli/src/index.ts init
+node --conditions=development apps/gateway/src/index.ts</code></pre>
+    </section>
+  </main>
+
+  <footer>
+    <span>SteelGate — Built by BharanitharanKR · Licensed under Apache-2.0</span>
+  </footer>
+</body>
+</html>
