@@ -11,8 +11,10 @@ import {
   type VirtualEndpoint,
 } from '@steelgate/shared';
 import { ApprovalBroker } from './approval-broker.ts';
+import { renderDashboardHtml } from './dashboard.ts';
 import { GatewayEventBus } from './events.ts';
 import { UpstreamManager } from './upstream-manager.ts';
+import { WebhookNotifier } from './webhook-notifier.ts';
 
 interface JsonRpcRequest {
   jsonrpc: string;
@@ -63,6 +65,7 @@ function sendRpcError(
 export interface SteelGateServerOptions {
   store: SteelGateStore;
   approvalTimeoutMs?: number;
+  webhookUrl?: string;
 }
 
 export class SteelGateServer {
@@ -71,12 +74,14 @@ export class SteelGateServer {
   private readonly approvals = new ApprovalBroker();
   private readonly events = new GatewayEventBus();
   private readonly rateLimiter = new SlidingWindowRateLimiter();
+  private readonly webhook: WebhookNotifier;
   private readonly approvalTimeoutMs: number;
   private server?: Server;
 
   constructor(options: SteelGateServerOptions) {
     this.store = options.store;
     this.upstreams = new UpstreamManager(options.store);
+    this.webhook = new WebhookNotifier({ webhookUrl: options.webhookUrl });
     this.approvalTimeoutMs = options.approvalTimeoutMs ?? 120_000;
   }
 
@@ -207,6 +212,7 @@ export class SteelGateServer {
           reason: verdict.reason,
         });
         this.events.emit('approval_required', approval);
+        void this.webhook.notifyApprovalRequired(approval);
 
         const decision = await this.approvals.waitForDecision(approval.id, this.approvalTimeoutMs);
         if (decision !== 'approved') {
@@ -278,6 +284,12 @@ export class SteelGateServer {
     const path = url.pathname;
 
     try {
+      if (req.method === 'GET' && path === '/') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(renderDashboardHtml());
+        return;
+      }
+
       if (req.method === 'GET' && path === '/health') {
         sendJson(res, 200, {
           status: 'ok',
@@ -394,6 +406,7 @@ export class SteelGateServer {
             this.approvals.rejectAll();
           }
           this.events.emit('kill_switch', runtime);
+          void this.webhook.notifyKillSwitch(runtime);
           sendJson(res, 200, runtime);
           return;
         }
