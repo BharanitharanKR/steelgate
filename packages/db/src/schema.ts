@@ -90,6 +90,11 @@ export function applyMigrations(db: DatabaseSync): void {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS disabled_tools (
+      qualified_tool_name TEXT PRIMARY KEY,
+      disabled_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_logs_created_at ON tool_call_logs(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_approvals_status ON approval_requests(status, created_at DESC);
   `);

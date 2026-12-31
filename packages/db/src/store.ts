@@ -411,4 +411,96 @@ export class SteelGateStore {
       createdAt: String(row.created_at),
     }));
   }
+
+  deletePolicy(id: string): boolean {
+    const res = this.db.prepare('DELETE FROM policies WHERE id = ?').run(id);
+    return Number(res.changes) > 0;
+  }
+
+  deleteEndpoint(id: string): boolean {
+    const res = this.db.prepare('DELETE FROM virtual_endpoints WHERE id = ?').run(id);
+    return Number(res.changes) > 0;
+  }
+
+  deleteSecret(keyName: string): boolean {
+    const res = this.db.prepare('DELETE FROM secrets WHERE key_name = ?').run(keyName);
+    return Number(res.changes) > 0;
+  }
+
+  setToolEnabled(qualifiedToolName: string, enabled: boolean): void {
+    if (enabled) {
+      this.db.prepare('DELETE FROM disabled_tools WHERE qualified_tool_name = ?').run(qualifiedToolName);
+    } else {
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO disabled_tools (qualified_tool_name, disabled_at) VALUES (?, ?)`
+        )
+        .run(qualifiedToolName, new Date().toISOString());
+    }
+  }
+
+  listDisabledTools(): string[] {
+    const rows = this.db
+      .prepare('SELECT qualified_tool_name FROM disabled_tools ORDER BY qualified_tool_name ASC')
+      .all() as Array<{ qualified_tool_name: string }>;
+    return rows.map((r) => r.qualified_tool_name);
+  }
+
+  getMetricsSummary(): {
+    totalCalls: number;
+    successCount: number;
+    blockedCount: number;
+    errorCount: number;
+    rejectedCount: number;
+    p50LatencyMs: number;
+    p95LatencyMs: number;
+    topTools: Array<{ qualifiedToolName: string; calls: number }>;
+  } {
+    const counts = this.db
+      .prepare(
+        `SELECT
+           COUNT(*) as total,
+           SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) as success_count,
+           SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) as blocked_count,
+           SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) as error_count,
+           SUM(CASE WHEN status IN ('rejected', 'timeout') THEN 1 ELSE 0 END) as rejected_count
+         FROM tool_call_logs`
+      )
+      .get() as Record<string, number | null>;
+
+    const latencies = (
+      this.db.prepare('SELECT latency_ms FROM tool_call_logs ORDER BY latency_ms ASC').all() as Array<{
+        latency_ms: number;
+      }>
+    ).map((r) => Number(r.latency_ms));
+
+    const percentile = (p: number) => {
+      if (latencies.length === 0) return 0;
+      const idx = Math.min(latencies.length - 1, Math.floor((p / 100) * latencies.length));
+      return latencies[idx];
+    };
+
+    const topTools = (
+      this.db
+        .prepare(
+          `SELECT qualified_tool_name, COUNT(*) as calls
+           FROM tool_call_logs
+           GROUP BY qualified_tool_name
+           ORDER BY calls DESC
+           LIMIT 10`
+        )
+        .all() as Array<{ qualified_tool_name: string; calls: number }>
+    ).map((r) => ({ qualifiedToolName: r.qualified_tool_name, calls: Number(r.calls) }));
+
+    return {
+      totalCalls: Number(counts.total ?? 0),
+      successCount: Number(counts.success_count ?? 0),
+      blockedCount: Number(counts.blocked_count ?? 0),
+      errorCount: Number(counts.error_count ?? 0),
+      rejectedCount: Number(counts.rejected_count ?? 0),
+      p50LatencyMs: percentile(50),
+      p95LatencyMs: percentile(95),
+      topTools,
+    };
+  }
 }

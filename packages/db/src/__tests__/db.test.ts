@@ -70,6 +70,19 @@ describe('SteelGateStore', () => {
 
     const ks = store.setKillSwitch(true, 'Emergency stop');
     assert.equal(ks.killSwitchActive, true);
+
+    store.setToolEnabled('github__create_issue', false);
+    assert.deepEqual(store.listDisabledTools(), ['github__create_issue']);
+    store.setToolEnabled('github__create_issue', true);
+    assert.deepEqual(store.listDisabledTools(), []);
+
+    const metrics = store.getMetricsSummary();
+    assert.equal(metrics.totalCalls, 1);
+    assert.equal(metrics.successCount, 1);
+
+    assert.equal(store.deletePolicy(policy.id), true);
+    assert.equal(store.deleteEndpoint(endpoint.id), true);
+    assert.equal(store.deleteSecret('GITHUB_TOKEN'), true);
     store.close();
   });
 });
