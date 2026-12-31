@@ -12,6 +12,9 @@ Usage:
   steelgate connect <url> --token <tok>   Bridge stdio MCP clients (Cursor/Claude) to a SteelGate URL
   steelgate health [url]                  Check gateway health (default: http://127.0.0.1:4310)
   steelgate logs [url] [--limit 20]       Print recent redacted tool call audit logs
+  steelgate approve <id> [url]            Approve a pending HITL tool call request
+  steelgate reject <id> [url]             Reject a pending HITL tool call request
+  steelgate tail [url]                    Stream live SSE gateway events in the terminal
   steelgate kill-switch <on|off> [url]    Toggle the global emergency kill switch
 `);
 }
@@ -113,6 +116,35 @@ async function runKillSwitch(args: string[]): Promise<void> {
   console.log(JSON.stringify(body, null, 2));
 }
 
+async function runResolve(status: 'approved' | 'rejected', args: string[]): Promise<void> {
+  const id = args[0];
+  if (!id) {
+    console.error(`Usage: steelgate ${status === 'approved' ? 'approve' : 'reject'} <approval-id> [url]`);
+    process.exit(1);
+  }
+  const url = args.find((a) => a.startsWith('http')) ?? 'http://127.0.0.1:4310';
+  const res = await fetch(`${url.replace(/\/+$/, '')}/api/approvals/${id}/resolve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, reviewer: 'cli' }),
+  });
+  console.log(JSON.stringify(await res.json(), null, 2));
+  if (!res.ok) process.exit(1);
+}
+
+async function runTail(args: string[]): Promise<void> {
+  const url = args.find((a) => a.startsWith('http')) ?? 'http://127.0.0.1:4310';
+  const res = await fetch(`${url.replace(/\/+$/, '')}/api/events`);
+  if (!res.ok || !res.body) {
+    console.error(`Failed to connect to SSE stream: HTTP ${res.status}`);
+    process.exit(1);
+  }
+  const decoder = new TextDecoder();
+  for await (const chunk of res.body) {
+    process.stdout.write(decoder.decode(chunk, { stream: true }));
+  }
+}
+
 const [, , command, ...rest] = process.argv;
 
 if (!command || command === '--help' || command === '-h') {
@@ -125,6 +157,12 @@ if (!command || command === '--help' || command === '-h') {
   await runConnect(rest);
 } else if (command === 'logs') {
   await runLogs(rest);
+} else if (command === 'approve') {
+  await runResolve('approved', rest);
+} else if (command === 'reject') {
+  await runResolve('rejected', rest);
+} else if (command === 'tail') {
+  await runTail(rest);
 } else if (command === 'kill-switch') {
   await runKillSwitch(rest);
 } else {
