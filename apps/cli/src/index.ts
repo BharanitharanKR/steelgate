@@ -11,6 +11,8 @@ Usage:
   steelgate init [--dir <path>]           Create a local .env with a fresh 256-bit master key
   steelgate connect <url> --token <tok>   Bridge stdio MCP clients (Cursor/Claude) to a SteelGate URL
   steelgate health [url]                  Check gateway health (default: http://127.0.0.1:4310)
+  steelgate logs [url] [--limit 20]       Print recent redacted tool call audit logs
+  steelgate kill-switch <on|off> [url]    Toggle the global emergency kill switch
 `);
 }
 
@@ -83,6 +85,34 @@ async function runConnect(args: string[]): Promise<void> {
   }
 }
 
+async function runLogs(args: string[]): Promise<void> {
+  const limitIdx = args.indexOf('--limit');
+  const limit = limitIdx >= 0 && args[limitIdx + 1] ? Number(args[limitIdx + 1]) : 20;
+  const url = args.find((a) => a.startsWith('http')) ?? 'http://127.0.0.1:4310';
+  const res = await fetch(`${url.replace(/\/+$/, '')}/api/logs?limit=${limit}`);
+  const body = await res.json();
+  console.log(JSON.stringify(body, null, 2));
+}
+
+async function runKillSwitch(args: string[]): Promise<void> {
+  const mode = args[0];
+  if (mode !== 'on' && mode !== 'off') {
+    console.error('Usage: steelgate kill-switch <on|off> [url]');
+    process.exit(1);
+  }
+  const url = args.find((a) => a.startsWith('http')) ?? 'http://127.0.0.1:4310';
+  const res = await fetch(`${url.replace(/\/+$/, '')}/api/kill-switch`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      active: mode === 'on',
+      reason: mode === 'on' ? 'Activated via steelgate CLI' : 'Cleared via steelgate CLI',
+    }),
+  });
+  const body = await res.json();
+  console.log(JSON.stringify(body, null, 2));
+}
+
 const [, , command, ...rest] = process.argv;
 
 if (!command || command === '--help' || command === '-h') {
@@ -93,6 +123,10 @@ if (!command || command === '--help' || command === '-h') {
   await runHealth(rest[0]);
 } else if (command === 'connect') {
   await runConnect(rest);
+} else if (command === 'logs') {
+  await runLogs(rest);
+} else if (command === 'kill-switch') {
+  await runKillSwitch(rest);
 } else {
   console.error(`Unknown command: ${command}`);
   printHelp();
