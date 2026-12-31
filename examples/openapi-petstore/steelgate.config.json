@@ -1,0 +1,30 @@
+{
+  "upstreams": [
+    {
+      "name": "Petstore OpenAPI",
+      "slug": "petstore",
+      "transport": "openapi",
+      "url": "https://petstore3.swagger.io/api/v3/openapi.json",
+      "enabled": true
+    }
+  ],
+  "endpoints": [
+    {
+      "name": "OpenAPI Agent",
+      "slug": "openapi-agent",
+      "upstreamSlugs": ["petstore"],
+      "defaultEffect": "deny"
+    }
+  ],
+  "policies": [
+    {
+      "name": "Allow Petstore Read Operations",
+      "endpointSlug": "openapi-agent",
+      "upstreamSlug": "petstore",
+      "toolPattern": "petstore__get*",
+      "effect": "allow",
+      "priority": 20,
+      "enabled": true
+    }
+  ]
+}
