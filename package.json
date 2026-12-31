@@ -9,10 +9,11 @@
     "node": ">=22.0.0"
   },
   "scripts": {
+    "setup": "node scripts/link-workspaces.mjs",
     "build": "turbo run build",
     "dev": "turbo run dev",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
+    "test": "node --conditions=development --test packages/*/src/__tests__/*.test.ts apps/*/src/__tests__/*.test.ts",
     "lint": "turbo run lint"
   },
   "devDependencies": {
