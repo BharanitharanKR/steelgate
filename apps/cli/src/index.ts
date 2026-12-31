@@ -1,0 +1,100 @@
+#!/usr/bin/env node
+import { existsSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { generateMasterKey } from '@steelgate/crypto';
+
+function printHelp(): void {
+  console.log(`SteelGate CLI (v0.1.0)
+
+Usage:
+  steelgate init [--dir <path>]           Create a local .env with a fresh 256-bit master key
+  steelgate connect <url> --token <tok>   Bridge stdio MCP clients (Cursor/Claude) to a SteelGate URL
+  steelgate health [url]                  Check gateway health (default: http://127.0.0.1:4310)
+`);
+}
+
+function runInit(args: string[]): void {
+  const dirFlagIdx = args.indexOf('--dir');
+  const targetDir = dirFlagIdx >= 0 && args[dirFlagIdx + 1] ? args[dirFlagIdx + 1] : '.';
+  const envPath = resolve(targetDir, '.env');
+
+  if (existsSync(envPath)) {
+    console.log(`[steelgate] ${envPath} already exists; leaving untouched.`);
+    return;
+  }
+
+  const masterKey = generateMasterKey();
+  const content = [
+    'PORT=4310',
+    'HOST=127.0.0.1',
+    `STEELGATE_MASTER_KEY=${masterKey}`,
+    'STEELGATE_DB_PATH=./data/steelgate.db',
+    '',
+  ].join('\n');
+  writeFileSync(envPath, content, { mode: 0o600 });
+  console.log(`[steelgate] Initialized ${envPath} with a fresh AES-256-GCM master key.`);
+}
+
+async function runHealth(url = 'http://127.0.0.1:4310'): Promise<void> {
+  const res = await fetch(`${url.replace(/\/+$/, '')}/health`);
+  const body = await res.json();
+  console.log(JSON.stringify(body, null, 2));
+  if (!res.ok) process.exit(1);
+}
+
+async function runConnect(args: string[]): Promise<void> {
+  const endpointUrl = args[0];
+  const tokenIdx = args.indexOf('--token');
+  const token = (tokenIdx >= 0 ? args[tokenIdx + 1] : undefined) ?? process.env.STEELGATE_TOKEN;
+
+  if (!endpointUrl || !token) {
+    console.error('Usage: steelgate connect <endpoint-url> --token <sg_live_...>');
+    process.exit(1);
+  }
+
+  const rl = createInterface({ input: process.stdin });
+  for await (const line of rl) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const res = await fetch(endpointUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: trimmed,
+      });
+      const text = await res.text();
+      if (text.trim()) {
+        process.stdout.write(text.trim() + '\n');
+      }
+    } catch (err) {
+      const msg = (err as Error).message;
+      process.stdout.write(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32000, message: `SteelGate bridge error: ${msg}` },
+        }) + '\n'
+      );
+    }
+  }
+}
+
+const [, , command, ...rest] = process.argv;
+
+if (!command || command === '--help' || command === '-h') {
+  printHelp();
+} else if (command === 'init') {
+  runInit(rest);
+} else if (command === 'health') {
+  await runHealth(rest[0]);
+} else if (command === 'connect') {
+  await runConnect(rest);
+} else {
+  console.error(`Unknown command: ${command}`);
+  printHelp();
+  process.exit(1);
+}
