@@ -44,10 +44,20 @@ AI Clients (Cursor / Claude / Agents)
 ## Quickstart
 
 ```bash
-pnpm install
-pnpm typecheck
-pnpm test
+node scripts/link-workspaces.mjs
+node --conditions=development apps/cli/src/index.ts init
+node --conditions=development apps/gateway/src/index.ts
+# Open http://127.0.0.1:4310 for the Control Plane Dashboard
 ```
+
+## Key HTTP &amp; Observability Endpoints
+
+- `GET /` — Built-in Control Plane UI (Live Inspector, HITL Approvals, Tool Playground, Secret Vault, Policies)
+- `POST /mcp/:slug` — Virtual MCP endpoint (`Authorization: Bearer sg_live_...`)
+- `GET /api/events` — Real-time Server-Sent Events stream
+- `GET /api/tools` / `POST /api/tools/toggle` / `POST /api/tools/invoke` — Tool catalog &amp; playground
+- `GET /api/metrics` &amp; `GET /metrics` — JSON analytics &amp; Prometheus OpenMetrics
+- `GET /api/logs/export?format=jsonl|csv` — Redacted audit log export
 
 ## License
 

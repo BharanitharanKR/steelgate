@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Architecture — SteelGate</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <nav class="nav">
+      <div class="logo">STEELGATE</div>
+      <div class="links">
+        <a href="./index.html">Home</a>
+        <a href="./architecture.html">Architecture</a>
+        <a href="https://github.com/BharanitharanKR/steelgate" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
+    </nav>
+    <div class="hero-content">
+      <span class="pill">Architecture &amp; API Reference</span>
+      <h1>Zero-Trust Request Pipeline</h1>
+      <p>Every inbound MCP call passes through Bearer verification, catalog checks, deterministic policy evaluation, secret injection, and redacted audit logging.</p>
+    </div>
+  </header>
+  <main>
+    <section class="grid">
+      <article class="card">
+        <h3>1. Virtual Endpoints</h3>
+        <p>Clients authenticate with scoped <code>sg_live_</code> tokens verified via constant-time SHA-256 comparison.</p>
+      </article>
+      <article class="card">
+        <h3>2. Policy &amp; SSRF Guards</h3>
+        <p>Precedence: Kill Switch &rarr; Argument/SQL/Rate Guards &rarr; Deny &rarr; Require Approval &rarr; Allow.</p>
+      </article>
+      <article class="card">
+        <h3>3. Isolated Execution</h3>
+        <p>Local <code>stdio</code> servers receive stripped environments containing only <code>PATH</code> and explicitly bound vault secrets.</p>
+      </article>
+      <article class="card">
+        <h3>4. Observability &amp; Export</h3>
+        <p>Scrape <code>GET /metrics</code> in Prometheus format, stream <code>GET /api/events</code> via SSE, or export CSV/JSONL logs.</p>
+      </article>
+    </section>
+  </main>
+  <footer>
+    <span>SteelGate — Apache-2.0 Open Source</span>
+  </footer>
+</body>
+</html>
