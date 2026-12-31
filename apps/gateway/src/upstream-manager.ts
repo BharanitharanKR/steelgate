@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { prefixToolName, type ToolDefinition, type UpstreamServerConfig } from '@steelgate/shared';
 import type { SteelGateStore } from '@steelgate/db';
+import { validateSafeUpstreamUrl } from '@steelgate/policy-engine';
 import {
   compileOpenApiTools,
   executeOpenApiTool,
@@ -151,9 +152,18 @@ export class UpstreamManager {
   private readonly stdioConnections = new Map<string, StdioMcpConnection>();
   private readonly openApiCache = new Map<string, CompiledOpenApiTool[]>();
   private readonly store: SteelGateStore;
+  private readonly allowPrivateNetwork: boolean;
 
-  constructor(store: SteelGateStore) {
+  constructor(store: SteelGateStore, options: { allowPrivateNetwork?: boolean } = {}) {
     this.store = store;
+    this.allowPrivateNetwork = options.allowPrivateNetwork ?? process.env.STEELGATE_ALLOW_PRIVATE_URLS === 'true';
+  }
+
+  private assertSafeUrl(url: string, slug: string): void {
+    const check = validateSafeUpstreamUrl(url, { allowPrivateNetwork: this.allowPrivateNetwork });
+    if (!check.safe) {
+      throw new Error(`Upstream "${slug}" URL rejected: ${check.reason}`);
+    }
   }
 
   private resolveHeaders(config: UpstreamServerConfig): Record<string, string> {
@@ -172,6 +182,7 @@ export class UpstreamManager {
     if (!config.url) {
       throw new Error(`OpenAPI upstream "${config.slug}" requires spec url`);
     }
+    this.assertSafeUrl(config.url, config.slug);
     const res = await fetch(config.url, { headers: this.resolveHeaders(config) });
     if (!res.ok) {
       throw new Error(`Failed to fetch OpenAPI spec for "${config.slug}": HTTP ${res.status}`);
@@ -209,6 +220,7 @@ export class UpstreamManager {
 
     if (config.transport === 'http' || config.transport === 'sse') {
       if (!config.url) throw new Error(`Upstream "${config.slug}" requires url`);
+      this.assertSafeUrl(config.url, config.slug);
       const res = await fetch(config.url, {
         method: 'POST',
         headers: {
@@ -257,6 +269,7 @@ export class UpstreamManager {
 
     if (config.transport === 'http' || config.transport === 'sse') {
       if (!config.url) throw new Error(`Upstream "${config.slug}" requires url`);
+      this.assertSafeUrl(config.url, config.slug);
       const res = await fetch(config.url, {
         method: 'POST',
         headers: {
