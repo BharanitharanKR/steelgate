@@ -71,6 +71,12 @@ describe('SteelGateServer end-to-end', () => {
         return res.json() as Promise<{ result?: Record<string, unknown>; error?: { message: string } }>;
       };
 
+      // 0. Control plane UI loads at GET /
+      const uiRes = await fetch(`${url}/`);
+      assert.equal(uiRes.status, 200);
+      const uiHtml = await uiRes.text();
+      assert.match(uiHtml, /STEELGATE/);
+
       // 1. tools/list returns namespaced tools
       const listRes = await callRpc('tools/list');
       const toolNames = (listRes.result?.tools as Array<{ name: string }>).map((t) => t.name);
