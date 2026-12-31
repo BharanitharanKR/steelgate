@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Quickstart — SteelGate</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <nav class="nav">
+      <div class="logo">STEELGATE</div>
+      <div class="links">
+        <a href="./index.html">Home</a>
+        <a href="./architecture.html">Architecture</a>
+        <a href="./quickstart.html">Quickstart</a>
+        <a href="https://github.com/BharanitharanKR/steelgate" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
+    </nav>
+    <div class="hero-content">
+      <span class="pill">2-Minute Setup</span>
+      <h1>Connect Cursor, Claude, or TypeScript SDK</h1>
+      <p>Run SteelGate locally or via Docker Compose, seed your first virtual endpoint, and inspect every tool call live.</p>
+    </div>
+  </header>
+  <main>
+    <section class="quickstart">
+      <h2>1. Start the Gateway</h2>
+      <pre><code>node scripts/link-workspaces.mjs
+node --conditions=development apps/cli/src/index.ts init
+node --conditions=development apps/gateway/src/index.ts</code></pre>
+      <h2>2. Connect from Cursor / Claude Desktop</h2>
+      <pre><code>{
+  "mcpServers": {
+    "steelgate": {
+      "command": "node",
+      "args": ["--conditions=development", "apps/cli/src/index.ts", "connect", "http://127.0.0.1:4310/mcp/cursor-dev", "--token", "sg_live_..."]
+    }
+  }
+}</code></pre>
+      <h2>3. Or Call via @steelgate/sdk</h2>
+      <pre><code>import { SteelGateClient } from '@steelgate/sdk';
+
+const client = new SteelGateClient({
+  baseUrl: 'http://127.0.0.1:4310',
+  endpointSlug: 'cursor-dev',
+  token: 'sg_live_...',
+});
+const tools = await client.listTools();</code></pre>
+    </section>
+  </main>
+  <footer>
+    <span>SteelGate — Apache-2.0 Open Source</span>
+  </footer>
+</body>
+</html>
