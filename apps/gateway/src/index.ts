@@ -28,6 +28,7 @@ if (process.env.STEELGATE_CONFIG_PATH) {
 const server = new SteelGateServer({
   store,
   webhookUrl: process.env.STEELGATE_WEBHOOK_URL,
+  adminToken: process.env.STEELGATE_ADMIN_TOKEN,
 });
 
 const { url } = await server.listen(port, host);

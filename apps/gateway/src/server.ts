@@ -10,6 +10,7 @@ import {
   type UpstreamServerConfig,
   type VirtualEndpoint,
 } from '@steelgate/shared';
+import { isAdminAuthorized } from './admin-auth.ts';
 import { ApprovalBroker } from './approval-broker.ts';
 import { renderDashboardHtml } from './dashboard.ts';
 import { GatewayEventBus } from './events.ts';
@@ -67,6 +68,7 @@ export interface SteelGateServerOptions {
   approvalTimeoutMs?: number;
   webhookUrl?: string;
   allowPrivateNetwork?: boolean;
+  adminToken?: string;
 }
 
 export class SteelGateServer {
@@ -77,6 +79,7 @@ export class SteelGateServer {
   private readonly rateLimiter = new SlidingWindowRateLimiter();
   private readonly webhook: WebhookNotifier;
   private readonly approvalTimeoutMs: number;
+  private readonly adminToken?: string;
   private server?: Server;
 
   constructor(options: SteelGateServerOptions) {
@@ -86,6 +89,7 @@ export class SteelGateServer {
     });
     this.webhook = new WebhookNotifier({ webhookUrl: options.webhookUrl });
     this.approvalTimeoutMs = options.approvalTimeoutMs ?? 120_000;
+    this.adminToken = options.adminToken;
   }
 
   private authenticateEndpoint(req: IncomingMessage, slug: string): VirtualEndpoint | undefined {
@@ -311,15 +315,20 @@ export class SteelGateServer {
         return;
       }
 
-      if (req.method === 'GET' && path === '/api/events') {
-        const unsubscribe = this.events.subscribe(res);
-        req.on('close', unsubscribe);
-        return;
-      }
-
       if (req.method === 'POST' && path.startsWith('/mcp/')) {
         const slug = path.slice('/mcp/'.length).replace(/\/+$/, '');
         await this.handleMcpRequest(req, res, slug);
+        return;
+      }
+
+      if (path.startsWith('/api/') && !isAdminAuthorized(req, this.adminToken)) {
+        sendJson(res, 401, { error: 'Unauthorized admin API token' });
+        return;
+      }
+
+      if (req.method === 'GET' && path === '/api/events') {
+        const unsubscribe = this.events.subscribe(res);
+        req.on('close', unsubscribe);
         return;
       }
 
