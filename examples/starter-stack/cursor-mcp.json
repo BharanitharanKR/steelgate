@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "steelgate": {
+      "command": "node",
+      "args": [
+        "--conditions=development",
+        "/path/to/steelgate/apps/cli/src/index.ts",
+        "connect",
+        "http://127.0.0.1:4310/mcp/cursor-dev",
+        "--token",
+        "sg_live_YOUR_ENDPOINT_TOKEN"
+      ]
+    }
+  }
+}
