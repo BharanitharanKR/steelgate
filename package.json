@@ -1,0 +1,23 @@
+{
+  "name": "steelgate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-source MCP & AI Tool Gateway — aggregate, authorize, observe, and govern every AI agent tool call.",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@12.3.4",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "turbo run lint"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}
