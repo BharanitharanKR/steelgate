@@ -1,2 +1,2 @@
-export * from './vault.js';
-export * from './tokens.js';
+export * from './vault.ts';
+export * from './tokens.ts';

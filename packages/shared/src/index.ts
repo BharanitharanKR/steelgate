@@ -1,3 +1,3 @@
-export * from './types.js';
-export * from './namespace.js';
-export * from './redaction.js';
+export * from './types.ts';
+export * from './namespace.ts';
+export * from './redaction.ts';

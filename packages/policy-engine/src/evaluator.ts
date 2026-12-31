@@ -1,7 +1,7 @@
 import type { PolicyEffect, PolicyRule } from '@steelgate/shared';
-import { matchGlob } from './matcher.js';
-import { checkPolicyConditions } from './guards.js';
-import { SlidingWindowRateLimiter } from './rate-limiter.js';
+import { matchGlob } from './matcher.ts';
+import { checkPolicyConditions } from './guards.ts';
+import { SlidingWindowRateLimiter } from './rate-limiter.ts';
 
 export interface PolicyEvaluationInput {
   endpointId: string;
