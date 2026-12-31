@@ -81,6 +81,12 @@ describe('SteelGateStore', () => {
     assert.equal(metrics.successCount, 1);
 
     assert.equal(store.deletePolicy(policy.id), true);
+    const rotated = store.rotateEndpointToken(endpoint.id);
+    assert.ok(rotated?.rawToken.startsWith('sg_live_'));
+    assert.notEqual(rotated?.rawToken, rawToken);
+    assert.equal(verifyToken(rotated!.rawToken, rotated!.endpoint.tokenHash), true);
+    assert.equal(verifyToken(rawToken, rotated!.endpoint.tokenHash), false);
+
     assert.equal(store.deleteEndpoint(endpoint.id), true);
     assert.equal(store.deleteSecret('GITHUB_TOKEN'), true);
     store.close();

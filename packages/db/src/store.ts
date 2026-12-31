@@ -422,6 +422,18 @@ export class SteelGateStore {
     return Number(res.changes) > 0;
   }
 
+  rotateEndpointToken(id: string): { endpoint: VirtualEndpoint; rawToken: string } | undefined {
+    const existing = this.db.prepare('SELECT slug FROM virtual_endpoints WHERE id = ?').get(id) as
+      | { slug: string }
+      | undefined;
+    if (!existing) return undefined;
+    const { rawToken, tokenHash, tokenPrefix } = generateEndpointToken();
+    this.db
+      .prepare('UPDATE virtual_endpoints SET token_hash = ?, token_prefix = ? WHERE id = ?')
+      .run(tokenHash, tokenPrefix, id);
+    return { endpoint: this.getEndpointBySlug(existing.slug)!, rawToken };
+  }
+
   deleteSecret(keyName: string): boolean {
     const res = this.db.prepare('DELETE FROM secrets WHERE key_name = ?').run(keyName);
     return Number(res.changes) > 0;
