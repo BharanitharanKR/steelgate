@@ -27,6 +27,7 @@ class StdioMcpConnection {
   private nextId = 1;
   private readonly inflight = new Map<number, PendingRpc>();
   private initialized = false;
+  private closing = false;
   private readonly config: UpstreamServerConfig;
   private readonly store: SteelGateStore;
 
@@ -84,7 +85,9 @@ class StdioMcpConnection {
 
     this.process.on('exit', () => {
       this.initialized = false;
-      this.store.updateUpstreamHealth(this.config.slug, 'offline');
+      if (!this.closing && this.store.isOpen()) {
+        this.store.updateUpstreamHealth(this.config.slug, 'offline');
+      }
       for (const [id, pending] of this.inflight.entries()) {
         clearTimeout(pending.timer);
         pending.reject(new Error(`Upstream "${this.config.slug}" exited unexpectedly`));
@@ -123,10 +126,20 @@ class StdioMcpConnection {
     });
   }
 
-  close(): void {
+  async close(): Promise<void> {
+    this.closing = true;
     this.initialized = false;
-    if (this.process && !this.process.killed) {
-      this.process.kill('SIGTERM');
+    const proc = this.process;
+    if (proc && proc.exitCode === null && !proc.killed) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 1000);
+        timer.unref?.();
+        proc.once('exit', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        proc.kill('SIGTERM');
+      });
     }
   }
 }
@@ -278,10 +291,8 @@ export class UpstreamManager {
     throw new Error(`Unsupported transport "${config.transport}"`);
   }
 
-  closeAll(): void {
-    for (const conn of this.stdioConnections.values()) {
-      conn.close();
-    }
+  async closeAll(): Promise<void> {
+    await Promise.all([...this.stdioConnections.values()].map((conn) => conn.close()));
     this.stdioConnections.clear();
   }
 }

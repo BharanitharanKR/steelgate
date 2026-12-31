@@ -419,7 +419,7 @@ export class SteelGateServer {
 
   async close(): Promise<void> {
     this.approvals.rejectAll();
-    this.upstreams.closeAll();
+    await this.upstreams.closeAll();
     this.events.closeAll();
     if (this.server) {
       await new Promise<void>((resolve, reject) => {
