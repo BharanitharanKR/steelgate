@@ -560,6 +560,44 @@ export class SteelGateServer {
         return;
       }
 
+      if (req.method === 'POST' && /^\/api\/endpoints\/[^/]+\/rotate$/.test(path)) {
+        const id = path.split('/')[3];
+        const rotated = this.store.rotateEndpointToken(id);
+        if (!rotated) {
+          sendJson(res, 404, { error: 'Endpoint not found' });
+          return;
+        }
+        sendJson(res, 200, rotated);
+        return;
+      }
+
+      if (req.method === 'POST' && path === '/api/policies/simulate') {
+        const body = await readJsonBody<{
+          endpointSlug: string;
+          qualifiedToolName: string;
+          arguments?: Record<string, unknown>;
+        }>(req);
+        const endpoint = this.store.getEndpointBySlug(body.endpointSlug);
+        if (!endpoint) {
+          sendJson(res, 404, { error: `Endpoint "${body.endpointSlug}" not found` });
+          return;
+        }
+        const parsed = parsePrefixedToolName(body.qualifiedToolName);
+        const runtime = this.store.getRuntimeState();
+        const verdict = evaluatePolicy({
+          endpointId: endpoint.id,
+          upstreamSlug: parsed.upstreamSlug,
+          qualifiedToolName: body.qualifiedToolName,
+          arguments: body.arguments ?? {},
+          defaultEffect: endpoint.defaultEffect,
+          killSwitchActive: runtime.killSwitchActive,
+          killSwitchReason: runtime.killSwitchReason,
+          rules: this.store.listPolicies(),
+        });
+        sendJson(res, 200, { simulation: verdict });
+        return;
+      }
+
       if (req.method === 'DELETE' && /^\/api\/secrets\/[^/]+$/.test(path)) {
         const keyName = decodeURIComponent(path.split('/')[3]);
         sendJson(res, 200, { deleted: this.store.deleteSecret(keyName) });

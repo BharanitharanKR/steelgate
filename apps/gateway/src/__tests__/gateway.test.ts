@@ -162,6 +162,29 @@ describe('SteelGateServer end-to-end', () => {
       const probeJson = (await probeRes.json()) as { status: string; toolCount: number };
       assert.equal(probeJson.status, 'healthy');
       assert.equal(probeJson.toolCount, 3);
+
+      // 8. Policy simulator dry-run (after clearing kill switch) and endpoint token rotation
+      await fetch(`${url}/api/kill-switch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active: false }),
+      });
+      const simRes = await fetch(`${url}/api/policies/simulate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          endpointSlug: endpoint.slug,
+          qualifiedToolName: 'ws__query',
+          arguments: { sql: 'DELETE FROM users' },
+        }),
+      });
+      const simJson = (await simRes.json()) as { simulation: { verdict: string } };
+      assert.equal(simJson.simulation.verdict, 'deny');
+
+      const rotRes = await fetch(`${url}/api/endpoints/${endpoint.id}/rotate`, { method: 'POST' });
+      const rotJson = (await rotRes.json()) as { rawToken: string };
+      assert.ok(rotJson.rawToken.startsWith('sg_live_'));
+      assert.notEqual(rotJson.rawToken, rawToken);
     } finally {
       delete process.env.PARENT_ONLY;
       await gateway.close();
