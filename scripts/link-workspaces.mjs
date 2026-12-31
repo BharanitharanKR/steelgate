@@ -6,7 +6,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const scopeDir = resolve(root, 'node_modules/@steelgate');
 mkdirSync(scopeDir, { recursive: true });
 
-const packages = ['shared', 'crypto', 'policy-engine', 'db', 'openapi-adapter'];
+const packages = ['shared', 'crypto', 'policy-engine', 'db', 'openapi-adapter', 'sdk'];
 for (const pkg of packages) {
   const linkPath = resolve(scopeDir, pkg);
   try {
